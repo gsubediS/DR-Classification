@@ -1,0 +1,48 @@
+def get_img_path_array():
+  image_dir  = Path("/content/drive/My Drive/Colab Notebooks/CVproject/processed_DR2/test")
+  img_path_array = []
+
+  for each_img_path in image_dir.rglob("*.*"):
+    img_path_array.append(each_img_path)
+  
+  return img_path_array
+
+def get_image_tensor(img_path):
+  img = keras.utils.load_img(img_path,target_size=(300,300))
+  img = np.array(img)
+  img = img/255.0
+  img_tensor = np.expand_dims(img, axis=0)
+  return img_tensor
+
+def return_heatmap(img_tensor):
+
+    with tf.GradientTape() as grad_tape:
+
+      #forward pass - input images to model
+      output_last_layer, prediction_array = gradcam_model(img_tensor)
+
+
+      # Select target class
+      prediction_index = tf.argmax(prediction_array[0])
+      target_class_score = prediction_array[:,prediction_index] #class w highest prediction score
+
+
+    # Gradients of chosen class wrt last layer output
+    computed_gradients = grad_tape.gradient(target_class_score,output_last_layer)
+
+
+    #Weight of each feature map
+    weights_fmap = tf.reduce_mean(computed_gradients,axis=(0,1,2))
+
+
+    #Combine feature maps by weight
+    heat_map = output_last_layer[0] @ weights_fmap
+    heat_map = tf.squeeze(heat_map)
+
+    # heatmap = tf.relu()
+    heat_map = tf.nn.relu(heat_map)
+
+    #normalize heatmap
+    heat_map = heat_map/ tf.reduce_max(heat_map) + 1e-9
+    
+    return heat_map.numpy()
